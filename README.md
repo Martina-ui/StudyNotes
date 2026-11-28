@@ -1,5 +1,7 @@
 # StudyNotes
-StudyNotes is a desktop note-taking application designed for college students to organize notes by class or subject and share public notes with other students. Users can register, sign in, create notes, browse their own notes, and discover notes shared publicly. Administrators can review public notes in a dedicated moderation panel.
+StudyNotes is a desktop note-taking application designed for college students to organize notes by class or subject and share public notes with other students. Users can register, sign in, create, edit, and delete their own notes, and discover notes shared publicly. Administrators can review public notes in a dedicated moderation panel.
+
+StudyNotes uses a centrally hosted PostgreSQL database through Neon, allowing multiple application instances to access the same persistent data.
 
 ## Team — StudyStars
 | Member | Role |
@@ -14,85 +16,177 @@ StudyNotes is a desktop note-taking application designed for college students to
 - **Qt Widgets** — desktop user interface (`.ui` forms)
 - **Qt SQL** with the **QPSQL** driver — PostgreSQL connectivity
 - **PostgreSQL** — persistent users and notes
+- **Neon** — centrally hosted PostgreSQL database
 - **libsodium** — password hashing and verification
 - **CMake 3.16+** — build configuration
 - **Qt Creator** — recommended development IDE
+- **GitHub Actions** — initial CI workflow configuration
+- **CTest** — automated test execution
 
 ## Prerequisites
 1. **Windows or macOS.** The current CMake configuration explicitly rejects other platforms.
-2. **Qt 6** with the Widgets and SQL components, plus a compatible C++ compiler and Qt Creator. CMake also discovers Qt 5, but the current source list for the Qt 5 target omits the Admin Panel files; Qt 6 is the recommended configuration until that is corrected.
+2. **Qt 6** with the Widgets and SQL components, a compatible C++ compiler, and Qt Creator. Qt 6 is the recommended development configuration.
 3. **CMake 3.16 or newer** (Qt's installed version may require a newer CMake release).
-4. **PostgreSQL**, running locally or reachable over the network, and the PostgreSQL **QPSQL Qt SQL driver** installed for your Qt kit.
-5. **libsodium**:
-   - **Windows:** The project expects the following files relative to the repository root: `third_party/libsodium/include/sodium.h`, `third_party/libsodium/lib/libsodium.dll.a`, and `third_party/libsodium/bin/libsodium-26.dll`. The import library must be compatible with the compiler selected in Qt Creator (the `.dll.a` naming convention typically indicates a MinGW toolchain). CMake copies the DLL next to the executable after a successful build.
-   - **macOS:** Install libsodium and `pkg-config` so that `pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)` can find it.
+4. Access to a PostgreSQL database, either through Neon or a local PostgreSQL installation.
+5. The PostgreSQL **QPSQL Qt SQL driver** and its required runtime dependencies installed for your Qt kit.
+6. **libsodium**:
+   - **Windows:** The project expects the following files relative to the repository root:
+     - `third_party/libsodium/include/sodium.h`
+     - `third_party/libsodium/lib/libsodium.dll.a`
+     - `third_party/libsodium/bin/libsodium-26.dll`
 
-> Do not commit database passwords, `.env` files containing secrets, or local build output.
+     The import library must be compatible with the compiler selected in Qt Creator. The bundled library is intended for MinGW. CMake copies the DLL next to the executable after a successful build.
+   - **macOS:** Install libsodium and `pkg-config` so that CMake can locate the library.
+
+> Do not commit database passwords, database connection strings containing credentials, `.env` files containing secrets, or local build output.
 
 ## Clone the repository
+
 ```bash
 git clone https://github.com/Martina-ui/StudyNotes.git
 cd StudyNotes
 ```
 
 ## PostgreSQL setup
+
+StudyNotes supports both a centrally hosted Neon database and a local PostgreSQL database.
+
+### Option 1 — Central database using Neon
+
+Neon is the central database solution used by the StudyNotes team. Multiple application instances can connect to the same database and access shared persistent data.
+
+1. Open the [Neon Console](https://console.neon.tech/).
+2. Create a PostgreSQL project or obtain authorized access to the existing StudyNotes project.
+3. Select the appropriate project, branch, database, and database role.
+4. Click **Connect** to obtain the database connection information.
+5. Identify the hostname, database name, role username, role password, port, and connection options.
+6. If setting up a new database, execute the project's `schema.sql` using the Neon SQL Editor to create the required tables.
+7. Configure the application environment variables using the connection information.
+
+A Neon connection string typically follows this format:
+
+```text
+postgresql://USERNAME:PASSWORD@HOST/DATABASE?sslmode=require&channel_binding=require
+```
+
+When configuring StudyNotes, enter the individual connection values rather than the entire connection string.
+
+Use the PostgreSQL database role password, not the password used to sign into the Neon website.
+
+For an existing shared StudyNotes database, do not recreate or reset its schema unnecessarily.
+
+### Option 2 — Local PostgreSQL
+
 1. Start PostgreSQL and create a database named `studynotes_db`, or choose a different name and set `STUDYNOTES_DB_NAME` accordingly.
 2. Create or select a PostgreSQL login that has permission to connect to the database and work with its tables.
-3. Run the project's `schema.sql` against that database to create the `users` and `notes` tables. For example, from a terminal with `psql` available:
+3. Run the project's `schema.sql` against that database to create the `users` and `notes` tables.
 
-   ```bash
-   psql -h localhost -U postgres -d studynotes_db -f schema.sql
-   ```
+For example, from a terminal with `psql` available:
 
-   Alternatively, open `schema.sql` in pgAdmin's Query Tool for the selected database and execute it.
+```bash
+psql -h localhost -U postgres -d studynotes_db -f schema.sql
+```
 
-The schema creates users with the default role `Student` and notes with the default visibility `Private`. Supported roles are `Student` and `Admin`; supported note visibility values are `Private` and `Public`.
+Alternatively, open `schema.sql` in pgAdmin's Query Tool for the selected database and execute it.
 
-### Database configuration
-`DatabaseManager` reads these environment variables when the application starts:
+The schema creates users with the default role `Student` and notes with the default visibility `Private`.
+
+Supported roles are `Student` and `Admin`. Supported note visibility values are `Private` and `Public`.
+
+## Database configuration
+
+`DatabaseManager` reads the following environment variables when the application starts:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `STUDYNOTES_DB_HOST` | `localhost` | PostgreSQL hostname |
 | `STUDYNOTES_DB_PORT` | `5432` | PostgreSQL port |
 | `STUDYNOTES_DB_NAME` | `studynotes_db` | Database name |
-| `STUDYNOTES_DB_USER` | `postgres` | Database username |
-| `STUDYNOTES_DB_PASSWORD` | *(unset)* | Database password; set this for your local PostgreSQL account |
+| `STUDYNOTES_DB_USER` | `postgres` | PostgreSQL database role |
+| `STUDYNOTES_DB_PASSWORD` | *(unset)* | PostgreSQL database role password |
+| `STUDYNOTES_DB_OPTIONS` | `sslmode=prefer` | Additional PostgreSQL connection options |
 
-**Windows PowerShell example** (set these in the environment used to launch StudyNotes):
+### Neon configuration example
+
+The following values are examples. Replace the hostname, database name, username, and password with the information provided by Neon.
+
+| Variable | Example value |
+| --- | --- |
+| `STUDYNOTES_DB_HOST` | `your-neon-hostname.neon.tech` |
+| `STUDYNOTES_DB_PORT` | `5432` |
+| `STUDYNOTES_DB_NAME` | `neondb` |
+| `STUDYNOTES_DB_USER` | `your-database-role` |
+| `STUDYNOTES_DB_PASSWORD` | `your-database-role-password` |
+| `STUDYNOTES_DB_OPTIONS` | `sslmode=require;channel_binding=require` |
+
+Neon connection options are passed through Qt's `setConnectOptions()` function. Multiple options must be separated by semicolons rather than the ampersands used in PostgreSQL connection URLs.
+
+`sslmode=require` requires an encrypted database connection. `channel_binding=require` requires channel binding during authentication and depends on support from the PostgreSQL client library.
+
+### Windows PowerShell example — Neon
 
 ```powershell
-$env:STUDYNOTES_DB_HOST = "localhost"
+$env:STUDYNOTES_DB_HOST = "your-neon-hostname.neon.tech"
 $env:STUDYNOTES_DB_PORT = "5432"
-$env:STUDYNOTES_DB_NAME = "studynotes_db"
-$env:STUDYNOTES_DB_USER = "postgres"
-$env:STUDYNOTES_DB_PASSWORD = "your-local-password"
+$env:STUDYNOTES_DB_NAME = "neondb"
+$env:STUDYNOTES_DB_USER = "your-database-role"
+$env:STUDYNOTES_DB_PASSWORD = "your-database-role-password"
+$env:STUDYNOTES_DB_OPTIONS = "sslmode=require;channel_binding=require"
 ```
 
-**macOS terminal example:**
+### Git Bash or macOS terminal example — Neon
 
 ```bash
-export STUDYNOTES_DB_HOST=localhost
-export STUDYNOTES_DB_PORT=5432
-export STUDYNOTES_DB_NAME=studynotes_db
-export STUDYNOTES_DB_USER=postgres
-export STUDYNOTES_DB_PASSWORD='your-local-password'
+export STUDYNOTES_DB_HOST="your-neon-hostname.neon.tech"
+export STUDYNOTES_DB_PORT="5432"
+export STUDYNOTES_DB_NAME="neondb"
+export STUDYNOTES_DB_USER="your-database-role"
+export STUDYNOTES_DB_OPTIONS="sslmode=require;channel_binding=require"
+
+read -s -p "Database password: " STUDYNOTES_DB_PASSWORD
+export STUDYNOTES_DB_PASSWORD
+echo
 ```
 
-Environment variables must be available to the **running application**. If you launch it through Qt Creator, configure them under **Projects → Run → Environment**, or launch Qt Creator from a shell that has those variables set.
+### Local PostgreSQL configuration example
+
+| Variable | Example value |
+| --- | --- |
+| `STUDYNOTES_DB_HOST` | `localhost` |
+| `STUDYNOTES_DB_PORT` | `5432` |
+| `STUDYNOTES_DB_NAME` | `studynotes_db` |
+| `STUDYNOTES_DB_USER` | `postgres` |
+| `STUDYNOTES_DB_PASSWORD` | `your-local-password` |
+| `STUDYNOTES_DB_OPTIONS` | `sslmode=prefer` |
+
+Environment variables must be available to the **running application**.
+
+When launching through Qt Creator, configure them under **Projects → Run → Environment**, or launch Qt Creator from a shell that has those variables set.
+
+Database credentials must not be hard-coded into application source files or committed to the repository.
 
 ## Build and run with Qt Creator
+
 1. Open Qt Creator and choose **File → Open File or Project**.
 2. Select the repository's `CMakeLists.txt`.
-3. Select a **Qt 6 desktop kit** with a compatible compiler; on Windows, make sure the kit matches the bundled libsodium import library.
+3. Select a **Qt 6 desktop kit** with a compatible compiler. On Windows, make sure the kit matches the bundled libsodium import library.
 4. Configure the CMake project. Resolve any missing Qt or libsodium dependencies reported during configuration.
 5. Add the database environment variables under **Projects → Run → Environment**.
 6. Build the project (**Ctrl+B** on Windows, or the Build command in Qt Creator).
 7. Click **Run** to launch `StudyNotesUI`.
 
-The app attempts to connect to PostgreSQL at startup and reports connection success or failure in the application output. A failed database connection will prevent database-backed features from working correctly.
+The application attempts to connect to PostgreSQL at startup and reports the connection result in Application Output.
+
+A successful connection displays:
+
+```text
+StudyNotes database connected successfully!
+```
+
+A failed database connection will prevent database-backed functionality from working correctly.
 
 ### Optional command-line build
+
 From a shell configured with a compatible Qt 6 compiler/toolchain and Qt installation:
 
 ```bash
@@ -100,30 +194,109 @@ cmake -S . -B build
 cmake --build build
 ```
 
-If CMake cannot locate Qt, supply the appropriate Qt installation prefix through `CMAKE_PREFIX_PATH`. Run the resulting `StudyNotesUI` executable from the build output directory; its exact location depends on the generator and configuration. On Windows, ensure the Qt runtime libraries and QPSQL driver are available when launching outside Qt Creator.
+If CMake cannot locate Qt, supply the appropriate Qt installation prefix through `CMAKE_PREFIX_PATH`.
+
+Run the resulting `StudyNotesUI` executable from the build output directory. Its exact location depends on the generator and configuration.
+
+When launching outside Qt Creator, ensure that the Qt runtime libraries, QPSQL driver, PostgreSQL client libraries, and other required runtime dependencies are available.
+
+## Multiple-client database access
+
+Multiple StudyNotes application instances can access the same centrally hosted PostgreSQL database.
+
+To configure multiple clients:
+
+1. Configure each application instance using the same Neon database endpoint and database name.
+2. Provide valid database role credentials and the required SSL connection options.
+3. Build and launch each application instance.
+4. Verify that each instance connects successfully.
+
+To verify shared data:
+
+1. Log into two application instances using the same test account.
+2. Create a note in the first instance.
+3. Open My Notes in the second instance and verify that the note appears.
+4. Edit the note in the second instance.
+5. Reopen My Notes in the first instance and verify that the updated content appears.
+6. Delete the note in the first instance.
+7. Reopen My Notes in the second instance and verify that the note has been removed.
+
+Public notes can also be retrieved by different authenticated users connected to the same database.
+
+StudyNotes retrieves updated data when the corresponding notes page is reopened. The application does not currently provide real-time synchronization of open pages.
 
 ## Using StudyNotes
+
 - **Register / Log in:** Create a student account or sign in with an existing account.
 - **Create Note:** Add a title, content, category, and visibility setting.
-- **My Notes:** Browse your notes.
-- **Public Notes:** Browse notes marked public by users.
-- **My Profile:** View account information.
-- **Admin Panel:** Available only to authenticated Admin users. Admins can review public notes; the Delete Note control is disabled pending integration of the separate note-deletion issue.
+- **My Notes:** Browse, sort, edit, and delete your own notes.
+- **Public Notes:** Browse and sort notes marked public by users.
+- **My Profile:** View authenticated account information.
+- **Admin Panel:** Available only to authenticated Admin users. Admins can review public notes. The Delete Note control is disabled pending integration of the separate note-deletion issue.
+
+## Automated testing
+
+The project includes automated account and session tests located in:
+
+```text
+tests/all_accounted_for/
+```
+
+These tests cover:
+
+- Registration validation
+- Duplicate username handling
+- Successful and unsuccessful authentication
+- Password hashing and verification
+- Session creation and logout
+- Student and Admin authorization
+- Public note retrieval through the AdminService
+- Rejection of unauthorized Admin operations
+
+The tests use a temporary SQLite database to avoid modifying the application's PostgreSQL data.
+
+### Run tests with Qt Creator
+
+1. Open `tests/all_accounted_for/CMakeLists.txt` as a separate project in Qt Creator.
+2. Select a compatible Qt desktop kit with the required SQLite driver.
+3. Configure and build the project.
+4. Run the `AccountTestFiles` executable.
+5. Review the test results in Application Output.
+
+The tests are also registered with CTest. From the configured test build directory, run:
+
+```bash
+ctest --output-on-failure
+```
+
+Ensure that the required Qt runtime libraries are available when executing tests outside Qt Creator.
+
+These automated tests use SQLite. PostgreSQL and Neon integration are verified separately through manual application testing.
 
 ## Development workflow
+
 1. Pull the latest `main` branch before beginning new work.
-2. Create a feature branch for the issue (for example, `docs/issue-18-readme-setup`).
+2. Create a feature branch for the assigned issue.
 3. Make a focused change, build with Qt Creator, and test the affected functionality.
-4. Review your changes with `git diff` and `git status` before committing. Avoid adding secrets or generated build files.
-5. Push your feature branch and open a pull request targeting `main`. Reference the relevant GitHub issue and describe how the change was tested.
-6. Obtain review and merge through the repository's branch-protection workflow.
+4. Review your changes with `git diff` and `git status` before committing.
+5. Avoid adding secrets or generated build files.
+6. Push your feature branch and open a pull request targeting `main`.
+7. Reference the relevant GitHub issue and describe how the change was tested.
+8. Obtain review and merge through the repository's branch-protection workflow.
 
 ## Troubleshooting
+
 | Problem | What to check |
 | --- | --- |
-| `QPSQL driver not loaded` | Qt SQL PostgreSQL driver is installed and available for the selected Qt kit; PostgreSQL client libraries are accessible. |
-| Database connection failed | PostgreSQL is running, the host/port/database/user/password are correct, and the account has permission to connect. |
+| `QPSQL driver not loaded` | Verify that the Qt SQL PostgreSQL driver is installed and that PostgreSQL client libraries are accessible. |
+| Database connection failed | Verify the hostname, port, database name, role username, role password, and connection options. |
+| Neon password authentication failed | Use the PostgreSQL database role password rather than the Neon website account password. Verify the selected database branch and role. |
+| Neon SSL connection failed | Verify the required SSL options and PostgreSQL client library compatibility. |
+| Database tables do not exist | Verify that `schema.sql` has been executed against the correct database. |
+| Database connection is unavailable | Check Application Output for startup connection errors and verify the application's runtime environment. |
+| Notes are not updated across clients | Verify that both clients connect to the same database and reopen the corresponding notes page. |
 | CMake cannot find Qt | Select a configured Qt kit in Qt Creator or set `CMAKE_PREFIX_PATH` to the Qt installation. |
 | libsodium header/import library/DLL not found on Windows | Verify the exact `third_party/libsodium` file paths expected by `CMakeLists.txt`. |
-| libsodium not found on macOS | Install libsodium and `pkg-config`; ensure `pkg-config` can locate libsodium. |
-| App launches from Qt Creator but not standalone | Ensure the Qt runtime, Qt SQL driver, and other required runtime libraries are deployed. |
+| libsodium not found on macOS | Install libsodium and `pkg-config`; ensure that `pkg-config` can locate libsodium. |
+| App launches from Qt Creator but not standalone | Ensure the Qt runtime, Qt SQL driver, PostgreSQL client libraries, and other required runtime dependencies are available. |
+| Automated tests fail to launch | Verify the Qt runtime libraries, SQLite driver, and libsodium dependency are available. |
