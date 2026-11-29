@@ -236,7 +236,13 @@ StudyNotes retrieves updated data when the corresponding notes page is reopened.
 
 ## Automated testing
 
-The project includes automated account and session tests located in:
+The project includes two automated test suites covering account management, session handling, note management, sharing, ownership enforcement, and Admin moderation.
+
+Both test suites use temporary SQLite databases to avoid modifying the application's shared Neon PostgreSQL data.
+
+### Account and Session Tests
+
+The automated account and session tests are located in:
 
 ```text
 tests/all_accounted_for/
@@ -253,17 +259,52 @@ These tests cover:
 - Public note retrieval through the AdminService
 - Rejection of unauthorized Admin operations
 
-The tests use a temporary SQLite database to avoid modifying the application's PostgreSQL data.
+**Test results:** All 35 automated checks passed.
 
-### Run tests with Qt Creator
+### Note Management and Moderation Tests
 
-1. Open `tests/all_accounted_for/CMakeLists.txt` as a separate project in Qt Creator.
+The automated note management and moderation tests are located in:
+
+```text
+tests/noted_and_managed/
+```
+
+These tests cover:
+
+- Note creation and input validation
+- User-specific note retrieval
+- Empty note list retrieval
+- Note editing and deletion
+- Note ownership enforcement using supplied user IDs
+- Rejection of unauthorized editing and deletion
+- Public and private note visibility
+- Visibility changes in both directions
+- Public-note retrieval and private-note exclusion
+- Database persistence following creation, editing, and deletion
+- Admin moderation authorization
+- Unauthorized moderation access prevention
+- Admin session and database role verification
+- Private-note exclusion from Admin moderation results
+
+**Test results:** All 60 automated checks passed.
+
+### Run Tests with Qt Creator
+
+Each test suite is configured as a separate CMake project.
+
+1. Open the appropriate `CMakeLists.txt` file as a separate project in Qt Creator:
+   - Account and session tests: `tests/all_accounted_for/CMakeLists.txt`
+   - Note management and moderation tests: `tests/noted_and_managed/CMakeLists.txt`
 2. Select a compatible Qt desktop kit with the required SQLite driver.
 3. Configure and build the project.
-4. Run the `AccountTestFiles` executable.
+4. Run the corresponding test executable:
+   - Account and session tests: `AccountTestFiles`
+   - Note management and moderation tests: `NoteTestFiles`
 5. Review the test results in Application Output.
 
-The tests are also registered with CTest. From the configured test build directory, run:
+### Run Tests with CTest
+
+Both test suites are registered with CTest. From each suite's configured test build directory, run:
 
 ```bash
 ctest --output-on-failure
@@ -271,7 +312,21 @@ ctest --output-on-failure
 
 Ensure that the required Qt runtime libraries are available when executing tests outside Qt Creator.
 
-These automated tests use SQLite. PostgreSQL and Neon integration are verified separately through manual application testing.
+### Automated Test Results
+
+| Test Suite | Passed Checks | Failed Checks |
+| --- | ---: | ---: |
+| Account and Session Tests | 35 | 0 |
+| Note Management and Moderation Tests | 60 | 0 |
+| **Total** | **95** | **0** |
+
+All 95 automated checks passed successfully.
+
+### Testing Limitations
+
+- The automated tests use SQLite. PostgreSQL and Neon integration are verified separately through manual application testing.
+- Note ownership tests verify enforcement using supplied user IDs. They do not independently verify the authenticated session within NoteService.
+- Admin deletion (Issue #15) was not implemented before the final submission. Consequently, the moderation tests cover authorization and public-note retrieval but do not cover Admin deletion. The Admin Delete Note control remains disabled.
 
 ## Development workflow
 
